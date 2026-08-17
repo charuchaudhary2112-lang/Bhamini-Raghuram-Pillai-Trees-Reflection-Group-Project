@@ -1,0 +1,759 @@
+---
+title: "Reflection on Trees with Group Project Data"
+
+subtitle: "Analytics Objective: Predict Online Purchase Outcomes"
+
+author: "Bhamini Raghuram Pillai"
+
+date: today
+
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    toc-expand: 1
+    toc-location: right-body
+    toc-title: "Contents"
+    number-sections: true
+    code-fold: show
+    code-tools: true
+    theme: cosmo
+    highlight-style: github
+    df-print: paged
+    embed-resources: true
+
+execute:
+  warning: false
+  message: false
+  freeze: false
+---
+
+# 1. Analytics Objective
+
+## Prompt
+
+> State your AO (Analytics Objectives) for your project. If your AO didn't involve machine learning (supervised or unsupervised learning), please revise it so that the objective is appropriately stated for a machine learning task. Further state how you will address the objectives. Specifically describe the following:
+>
+> 1. Supervised learning or unsupervised learning
+> 2. What are the variables to be included and their roles (i.e., outcome vs. features)
+> 3. Name of the broader category of machine learning methods (i.e., regression vs. classification)
+
+## Response
+
+The analytics objective is to predict whether an online shopping session will result in a purchase using customer browsing and session characteristics.
+
+### 1.1 Learning Type
+
+This is a **supervised learning** problem because the purchase outcome is already known in the dataset.
+
+### 1.2 Outcome and Features
+
+The outcome variable is `Revenue`, which indicates whether the online shopping session resulted in a purchase. The remaining relevant online shopping session variables are used as predictor features.
+
+### 1.3 Machine Learning Category
+
+Because `Revenue` has two possible outcomes, **Purchase** and **No purchase**, this is a **binary classification** problem.
+
+# 2. Decision Tree Method
+
+## Prompt
+
+> Choose either of the two decision tree methods for your chosen machine learning task (i.e., regression vs. classification).
+
+## Response
+
+Because the analytics objective is to predict whether an online shopping session results in a purchase, I selected a **classification tree**. A classification tree is appropriate because the outcome variable, `Revenue`, contains two categories: Purchase and No purchase.
+
+The classification tree will create decision rules based on the shopping-session features and use those rules to classify each session into one of the two purchase outcome categories.
+
+# 3. Machine Learning Process
+
+## 3.1 Load Required Libraries
+
+## Prompt
+
+> Set up your QMD file with appropriate libraries and data and go through the entire machine learning process for your AO according to the process explained in the codebook.
+
+## Response
+
+The following packages are used to prepare the online shopping data, create the decision tree classification model, evaluate its performance, and visualize the results.
+
+
+```{r}
+library(tidyverse)
+library(tidymodels)
+library(rpart)
+library(rpart.plot)
+library(bonsai)
+library(tidytext)
+```
+
+## 3.2 Load the Data
+
+## Response
+
+The Online Shoppers dataset is used for this analysis. The dataset contains information about online shopping sessions and whether each session resulted in a purchase.
+
+```{r}
+shop <- read_csv(
+  "/Users/charuchaudhary/Desktop/My jobs/Bhamini Raghuram Pillai/IBM 6540.P02 (Su26-Sp Ses Dgr) Applied Machine Lrng Mrktng/W08-GP-M08 - Applying Regression-Classification to your AO/Online-Shoppers-UCI.csv"
+)
+
+glimpse(shop)
+```
+
+```{r}
+shop |>
+  count(Revenue)
+```
+
+## 3.3 Data Splitting
+
+## Prompt
+
+> Go through the entire machine learning process for your AO as explained in the codebook. The process will include data splitting, recipe creation, model specification, model fitting, and model evaluation.
+
+## Response
+
+The data are divided into training and testing sets so that the classification tree can be developed using the training data and evaluated on previously unseen testing data. Stratified sampling is used to maintain the proportion of Purchase and No purchase sessions in both sets.
+
+```{r}
+set.seed(123)
+
+shop_split <- initial_split(
+  shop,
+  prop = 0.80,
+  strata = Revenue
+)
+
+shop_train <- training(shop_split)
+shop_test <- testing(shop_split)
+
+nrow(shop_train)
+nrow(shop_test)
+```
+
+```{r}
+shop_train |>
+  count(Revenue) |>
+  mutate(
+    proportion = n / sum(n)
+  )
+```
+
+```{r}
+shop_test |>
+  count(Revenue) |>
+  mutate(
+    proportion = n / sum(n)
+  )
+```
+
+## 3.4 Recipe Creation
+
+## Prompt
+
+> Go through the entire machine learning process for your AO as explained in the codebook. The process will include data splitting, recipe creation, model specification, model fitting, and model evaluation.
+
+## Response
+
+A recipe is created to prepare the predictors for the classification tree. The outcome variable `Revenue` is excluded from the predictor transformations because it is the target that the model is trying to predict. Categorical predictors are converted into indicator variables so that they can be used by the modeling workflow.
+
+```{r}
+tree_rec <- recipe(
+  Revenue ~ .,
+  data = shop_train
+) |>
+  step_dummy(
+    all_nominal_predictors()
+  ) |>
+  step_zv(
+    all_predictors()
+  )
+
+tree_rec
+```
+
+```{r}
+prep(tree_rec) |>
+  bake(new_data = NULL) |>
+  glimpse()
+```
+
+## 3.5 Decision Tree Model Specification
+
+## Prompt
+
+> First, pick a machine learning method and explain why the method would be the best.
+
+## Response
+
+A **classification decision tree** is selected because the analytics objective is to predict a binary outcome, whether an online shopping session results in a purchase. A decision tree is useful because it can identify nonlinear relationships and create simple decision rules based on the characteristics of a shopping session.
+
+The tree depth and minimum number of observations required for a split are restricted to reduce the risk of overfitting.
+
+```{r}
+tree_spec <- decision_tree(
+  tree_depth = 5,
+  min_n = 10
+) |>
+  set_mode("classification") |>
+  set_engine("rpart")
+
+tree_spec
+```
+
+
+### 3.6 Create the Workflow
+
+
+## 3.6 Decision Tree Workflow
+
+## Response
+
+The recipe and decision tree model specification are combined into a single workflow. This ensures that the same data-preparation steps are applied consistently when fitting and evaluating the model.
+
+```{r}
+tree_workflow <- workflow() |>
+  add_recipe(tree_rec) |>
+  add_model(tree_spec)
+
+tree_workflow
+
+```
+
+
+### 3.7 Fit the Model
+
+Then:
+
+## 3.7 Fit the Decision Tree
+
+## Response
+
+The decision tree is fitted using the training dataset. The model learns decision rules from the shopping-session features to classify sessions as Purchase or No purchase.
+
+
+```{r}
+shop <- read_csv(
+  "/Users/charuchaudhary/Desktop/My jobs/Bhamini Raghuram Pillai/IBM 6540.P02 (Su26-Sp Ses Dgr) Applied Machine Lrng Mrktng/W08-GP-M08 - Applying Regression-Classification to your AO/Online-Shoppers-UCI.csv"
+)
+
+shop$Revenue <- factor(
+  shop$Revenue,
+  levels = c(FALSE, TRUE),
+  labels = c("No purchase", "Purchase")
+)
+
+class(shop$Revenue)
+```
+
+```{r}
+set.seed(123)
+
+shop_split <- initial_split(
+  shop,
+  prop = 0.80,
+  strata = Revenue
+)
+
+shop_train <- training(shop_split)
+shop_test <- testing(shop_split)
+```
+
+```{r}
+tree_rec <- recipe(
+  Revenue ~ .,
+  data = shop_train
+) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+```
+
+```{r}
+tree_spec <- decision_tree(
+  tree_depth = 5,
+  min_n = 10
+) |>
+  set_mode("classification") |>
+  set_engine("rpart")
+```
+
+```{r}
+tree_workflow <- workflow() |>
+  add_recipe(tree_rec) |>
+  add_model(tree_spec)
+```
+
+```{r}
+tree_fit <- fit(
+  tree_workflow,
+  data = shop_train
+)
+
+tree_fit
+```
+
+## 3.8 Model Evaluation
+
+## Prompt
+
+> Interpret the results.
+
+## Response
+
+The fitted classification tree is evaluated using the test dataset, which was not used during model training. Accuracy and Kappa are used to assess how well the model classifies online shopping sessions, while ROC AUC evaluates how well the model distinguishes between Purchase and No purchase outcomes.
+
+```{r}
+tree_results <- bind_cols(
+  shop_test |> select(Revenue),
+  predict(tree_fit, shop_test, type = "class"),
+  predict(tree_fit, shop_test, type = "prob")
+)
+
+tree_results |>
+  metrics(
+    truth = Revenue,
+    estimate = .pred_class
+  )
+
+```
+
+```{r}
+tree_results |>
+  roc_auc(
+    truth = Revenue,
+    .pred_Purchase
+  )
+```
+
+```{r}
+tree_results |>
+  conf_mat(
+    truth = Revenue,
+    estimate = .pred_class
+  )
+```
+## 3.9 Alternative Classification Methods
+
+## Prompt
+
+> What alternative methods can you try to improve the metrics produced above? Try them.
+
+## Response
+
+To determine whether the decision tree provides the best classification performance, two alternative classification methods are considered: **logistic regression** and **random forest**. Logistic regression provides a relatively simple benchmark model, while random forest combines multiple decision trees and can capture more complex relationships in the data.
+
+### Logistic Regression
+
+```{r}
+logistic_spec <- logistic_reg() |>
+  set_mode("classification") |>
+  set_engine("glm")
+
+logistic_workflow <- workflow() |>
+  add_recipe(tree_rec) |>
+  add_model(logistic_spec)
+
+logistic_fit <- fit(
+  logistic_workflow,
+  data = shop_train
+)
+
+logistic_fit
+```
+
+```{r}
+rf_spec <- rand_forest(
+  trees = 500,
+  min_n = 5
+) |>
+  set_mode("classification") |>
+  set_engine("ranger", importance = "impurity")
+
+rf_workflow <- workflow() |>
+  add_recipe(tree_rec) |>
+  add_model(rf_spec)
+
+rf_fit <- fit(
+  rf_workflow,
+  data = shop_train
+)
+
+rf_fit
+```
+
+```{r}
+logistic_results <- bind_cols(
+  shop_test |> select(Revenue),
+  predict(logistic_fit, shop_test, type = "class"),
+  predict(logistic_fit, shop_test, type = "prob")
+)
+
+rf_results <- bind_cols(
+  shop_test |> select(Revenue),
+  predict(rf_fit, shop_test, type = "class"),
+  predict(rf_fit, shop_test, type = "prob")
+)
+
+logistic_results |>
+  metrics(
+    truth = Revenue,
+    estimate = .pred_class
+  )
+
+rf_results |>
+  metrics(
+    truth = Revenue,
+    estimate = .pred_class
+  )
+```
+
+```{r}
+logistic_results |>
+  roc_auc(
+    truth = Revenue,
+    .pred_Purchase
+  )
+
+rf_results |>
+  roc_auc(
+    truth = Revenue,
+    .pred_Purchase
+  )
+```
+
+The alternative models provide useful benchmarks against the decision tree. The model with the higher ROC AUC and stronger overall classification performance will be considered preferable. Because the dataset contains nonlinear shopping-session relationships, a model such as random forest may outperform a single decision tree by combining many trees and reducing the variability associated with an individual tree.
+
+## 3.10 Ten-Fold Cross-Validation
+
+## Prompt
+
+> Compare all methods you tried using 10-fold cross-validation. Interpret the results. Which one is the best? Does it make sense? Why or why not?
+
+## Response
+
+To obtain a more reliable comparison of the classification models, 10-fold cross-validation is used. The data are divided into 10 folds, and each model is trained and evaluated repeatedly so that every observation is used for validation.
+
+```{r}
+set.seed(123)
+
+cv_folds <- vfold_cv(
+  shop_train,
+  v = 10,
+  strata = Revenue
+)
+```
+
+```{r}
+tree_cv <- fit_resamples(
+  tree_workflow,
+  resamples = cv_folds,
+  metrics = metric_set(accuracy, roc_auc),
+  control = control_resamples(save_pred = TRUE)
+)
+
+tree_cv_metrics <- collect_metrics(tree_cv)
+
+tree_cv_metrics
+```
+
+```{r}
+logistic_cv <- fit_resamples(
+  logistic_workflow,
+  resamples = cv_folds,
+  metrics = metric_set(accuracy, roc_auc),
+  control = control_resamples(save_pred = TRUE)
+)
+
+logistic_cv_metrics <- collect_metrics(logistic_cv)
+
+logistic_cv_metrics
+```
+
+```{r}
+rf_cv <- fit_resamples(
+  rf_workflow,
+  resamples = cv_folds,
+  metrics = metric_set(accuracy, roc_auc),
+  control = control_resamples(save_pred = TRUE)
+)
+
+rf_cv_metrics <- collect_metrics(rf_cv)
+
+rf_cv_metrics
+```
+
+```{r}
+cv_comparison <- bind_rows(
+  tree_cv_metrics |>
+    select(.metric, mean, std_err) |>
+    mutate(Model = "Decision Tree"),
+
+  logistic_cv_metrics |>
+    select(.metric, mean, std_err) |>
+    mutate(Model = "Logistic Regression"),
+
+  rf_cv_metrics |>
+    select(.metric, mean, std_err) |>
+    mutate(Model = "Random Forest")
+) |>
+  select(Model, .metric, mean, std_err)
+
+cv_comparison
+```
+
+```{r}
+ggplot(
+  cv_comparison,
+  aes(x = Model, y = mean, fill = .metric)
+) +
+  geom_col(position = "dodge") +
+  labs(
+    title = "10-Fold Cross-Validation Model Comparison",
+    x = "Model",
+    y = "Mean Performance",
+    fill = "Metric"
+  ) +
+  theme_minimal()
+```
+Interpretation
+
+The 10-fold cross-validation results provide a more reliable comparison of the three classification methods because each model is evaluated across multiple training and validation samples. The model with the highest cross-validated ROC AUC provides the strongest ability to distinguish between Purchase and No purchase sessions.
+
+The standard error should also be considered when comparing the models. If two models have similar performance and their uncertainty overlaps substantially, the difference may not be practically meaningful. The final model should therefore be selected based on both predictive performance and the complexity of the method.
+
+## 3.11 Feature Importance
+
+## Prompt
+
+> Produce a chart that shows the importance of features. Is the result reasonable? Why or why not?
+
+## Response
+
+Feature importance is examined to identify which variables contribute most strongly to the random forest classification of Purchase versus No purchase. This helps connect the predictive model to practical marketing interpretation.
+
+```{r}
+rf_engine <- extract_fit_engine(rf_fit)
+
+importance_table <- tibble(
+  Feature = names(rf_engine$variable.importance),
+  Importance = as.numeric(rf_engine$variable.importance)
+) |>
+  arrange(desc(Importance))
+
+importance_table
+```
+
+```{r}
+importance_table |>
+  slice_max(
+    order_by = Importance,
+    n = 10
+  ) |>
+  ggplot(
+    aes(
+      x = reorder(Feature, Importance),
+      y = Importance
+    )
+  ) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Top 10 Feature Importance Scores",
+    x = "Feature",
+    y = "Importance"
+  ) +
+  theme_minimal()
+```
+
+The feature-importance chart identifies the predictors that contribute most strongly to the random forest's classification decisions. Features with larger importance scores have a greater contribution to distinguishing between Purchase and No purchase sessions.
+
+The results are reasonable if variables describing customer engagement with product pages, page values, browsing activity, and session behavior appear among the most important predictors. These variables are directly related to the customer's level of interest and likelihood of completing an online purchase.
+
+## 3.12 Decision Tree Pruning
+
+## Prompt
+
+> Decision Tree Pruning: Using the `fit_tree_cp()` function from Section 4.5 (or write your own), fit decision trees across `cost_complexity` values of `c(0.0001, 0.001, 0.005, 0.01, 0.05, 0.10)`.
+
+## Response
+
+Decision tree pruning is used to examine how model complexity affects predictive performance. The cost-complexity parameter (`cp`) controls how aggressively the tree is pruned. Smaller values allow a more complex tree, while larger values produce a simpler tree.
+
+The following six cost-complexity values are compared:
+
+- 0.0001
+- 0.001
+- 0.005
+- 0.01
+- 0.05
+- 0.10
+
+```{r}
+cp_values <- c(
+  0.0001,
+  0.001,
+  0.005,
+  0.01,
+  0.05,
+  0.10
+)
+```
+
+```{r}
+fit_tree_cp <- function(cp_value) {
+  
+  tree_spec_cp <- decision_tree(
+    cost_complexity = cp_value
+  ) |>
+    set_mode("classification") |>
+    set_engine("rpart")
+  
+  tree_workflow_cp <- workflow() |>
+    add_recipe(tree_rec) |>
+    add_model(tree_spec_cp)
+  
+  fit(
+    tree_workflow_cp,
+    data = shop_train
+  )
+}
+```
+
+```{r}
+cp_fits <- map(
+  cp_values,
+  fit_tree_cp
+)
+
+names(cp_fits) <- as.character(cp_values)
+```
+
+```{r}
+cp_results <- map2_dfr(
+  cp_fits,
+  cp_values,
+  function(model, cp) {
+    
+    train_pred <- predict(
+      model,
+      shop_train,
+      type = "prob"
+    )
+    
+    test_pred <- predict(
+      model,
+      shop_test,
+      type = "prob"
+    )
+    
+    train_auc <- roc_auc(
+      bind_cols(
+        shop_train |> select(Revenue),
+        train_pred
+      ),
+      truth = Revenue,
+      .pred_Purchase
+    )$.estimate
+    
+    test_auc <- roc_auc(
+      bind_cols(
+        shop_test |> select(Revenue),
+        test_pred
+      ),
+      truth = Revenue,
+      .pred_Purchase
+    )$.estimate
+    
+    tibble(
+      cp = cp,
+      train_auc = train_auc,
+      test_auc = test_auc
+    )
+  }
+)
+
+cp_results
+```
+
+## 3.13 Train vs. Test AUC Across CP Values
+###Prompt
+
+Plot train vs. test AUC across all cp values. At what cp value does test AUC peak? What happens to train AUC at that same value?
+
+Response
+
+The training and testing AUC values are plotted across the different cost-complexity values to examine how pruning affects model performance.
+
+```{r}
+cp_results_long <- cp_results |>
+  pivot_longer(
+    cols = c(train_auc, test_auc),
+    names_to = "Dataset",
+    values_to = "AUC"
+  )
+
+ggplot(
+  cp_results_long,
+  aes(
+    x = cp,
+    y = AUC,
+    group = Dataset,
+    linetype = Dataset
+  )
+) +
+  geom_line() +
+  geom_point() +
+  scale_x_log10() +
+  labs(
+    title = "Training vs. Testing AUC Across Cost-Complexity Values",
+    x = "Cost-Complexity Parameter (cp)",
+    y = "AUC",
+    linetype = "Dataset"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+best_cp <- cp_results |>
+  slice_max(
+    order_by = test_auc,
+    n = 1
+  )
+
+best_cp
+```
+Interpretation
+
+The optimal cp value is the value associated with the highest test AUC. The training AUC at this same value can be compared with the test AUC to determine whether the tree is overfitting.
+
+A very small cp generally permits a more complex tree and can produce very high training performance. However, if the training AUC is substantially higher than the test AUC, this indicates that the tree may be fitting noise in the training data rather than patterns that generalize to new customers.
+
+
+### 3.14 Number of Leaf Nodes
+
+## 3.14 Number of Leaf Nodes at the Optimal CP
+
+## Prompt
+
+> At the optimal `cp`, how many leaf nodes does the tree have? Use `extract_fit_engine() |> pluck("frame") |> filter(var == "<leaf>") |> nrow()`.
+
+## Response
+
+The number of leaf nodes is used as a measure of tree complexity. A tree with fewer leaf nodes is simpler and generally easier to interpret, while a tree with many leaf nodes contains more detailed decision rules.
+
+```{r}
+optimal_cp <- best_cp$cp[1]
+
+optimal_tree <- cp_fits[[which.min(abs(cp_values - optimal_cp))]]
+
+leaf_nodes <- optimal_tree |>
+  extract_fit_engine() |>
+  pluck("frame") |>
+  filter(var == "<leaf>") |>
+  nrow()
+
+leaf_nodes
+```
+
